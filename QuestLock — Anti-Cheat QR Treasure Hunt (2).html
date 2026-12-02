@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>QuestLock — Anti-Cheat QR Treasure Hunt</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    input, textarea, select {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    #qr-reader video {
+      border-radius: 0.75rem;
+      object-fit: cover;
+    }
+    @keyframes pulse-border {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+    }
+    .lockdown-pulse {
+      animation: pulse-border 2s infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Navigation / Status Bar -->
+  <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3">
+    <div class="max-w-4xl mx-auto flex items-center justify-between gap-3 flex-wrap">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <i data-lucide="compass" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white leading-none">QuestLock</h1>
+          <p class="text-xs text-slate-400 mt-0.5">QR Treasure Hunt &amp; Anti-Cheat</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          Setup Mode
+        </span>
+        <button id="btn-organizer-info" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-400"></i>
+          Admin / Rules
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Main App Container -->
+  <main class="flex-1 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+    <!-- Stepper / View Tabs (Hidden during active Lockdown) -->
+    <nav id="nav-tabs" class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-900 p-1.5 rounded-xl border border-slate-800">
+      <button type="button" data-tab="register" class="tab-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition bg-amber-500 text-slate-950">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span>1. Team (10)</span>
+      </button>
+      <button type="button" data-tab="hunt" class="tab-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:bg-slate-800">
+        <i data-lucide="qr-code" class="w-4 h-4"></i>
+        <span>2. Hunt &amp; QR</span>
+      </button>
+      <button type="button" data-tab="logs" class="tab-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:bg-slate-800">
+        <i data-lucide="activity" class="w-4 h-4"></i>
+        <span>3. Audit Log</span>
+      </button>
+      <button type="button" data-tab="admin" class="tab-btn flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-300 hover:bg-slate-800">
+        <i data-lucide="key-round" class="w-4 h-4"></i>
+        <span>4. Admin &amp; QRs</span>
+      </button>
+    </nav>
+
+    <!-- VIEW 1: TEAM REGISTRATION (10 PLAYERS) -->
+    <section id="view-register" class="space-y-5">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">Team Registration</h2>
+            <p class="text-sm text-slate-400">Every team requires <span class="text-amber-400 font-semibold">10 registered players</span> before entering Lockdown Mode.</p>
+          </div>
+          <button id="btn-autofill-team" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition shrink-0">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            Auto-Fill 10 Sample Players
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="input-team-name" class="block text-xs font-medium text-slate-400 mb-1.5">Team Name</label>
+            <input id="input-team-name" type="text" placeholder="e.g., Night Owls" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div>
+            <label for="input-team-code" class="block text-xs font-medium text-slate-400 mb-1.5">Team Code</label>
+            <input id="input-team-code" type="text" placeholder="e.g., TEAM-07" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white uppercase focus:outline-none focus:border-amber-500" />
+          </div>
+        </div>
+
+        <!-- Add Player Form -->
+        <form id="form-add-player" class="pt-2 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+          <div class="sm:col-span-5">
+            <label for="input-player-name" class="block text-xs font-medium text-slate-400 mb-1.5">Player Full Name</label>
+            <input id="input-player-name" type="text" placeholder="Enter player name" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="sm:col-span-4">
+            <label for="input-player-id" class="block text-xs font-medium text-slate-400 mb-1.5">Phone / Student ID</label>
+            <input id="input-player-id" type="text" placeholder="e.g., 9876543210" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition flex items-center justify-center gap-1.5">
+              <i data-lucide="user-plus" class="w-4 h-4"></i>
+              Add Player
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Roster Progress & List -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2">
+            <h3 class="text-base font-bold text-white">Team Roster</h3>
+            <span id="roster-count-pill" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-amber-400 border border-slate-700">0 / 10</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="select-active-player" class="text-xs text-slate-400">This Device:</label>
+            <select id="select-active-player" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500">
+              <option value="">Select player...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-800">
+          <div id="roster-progress-bar" class="bg-amber-500 h-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+
+        <div id="roster-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="pt-3 border-t border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p class="text-xs text-slate-400">
+            Once all 10 players are registered, lock this device into the hunt.
+          </p>
+          <button id="btn-go-to-hunt" type="button" class="py-2.5 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-sm transition flex items-center justify-center gap-2">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+            Proceed to Lockdown Hunt
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: HUNT & QR SCANNER -->
+    <section id="view-hunt" class="hidden space-y-5">
+      <!-- Pre-Lockdown Start Card -->
+      <div id="lockdown-start-card" class="bg-slate-900 border border-amber-500/40 rounded-2xl p-6 text-center space-y-4">
+        <div class="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+          <i data-lucide="shield-check" class="w-7 h-7"></i>
+        </div>
+        <div class="space-y-1.5 max-w-lg mx-auto">
+          <h2 class="text-xl font-bold text-white">Ready to Enter Lockdown Mode?</h2>
+          <p class="text-sm text-slate-300">
+            Entering Lockdown activates <span class="text-amber-400 font-semibold">Fullscreen Anti-Cheat Monitoring</span>. If you switch tabs, minimize the browser, press Back, or open an AI/search app, your team is <span class="text-rose-400 font-semibold">immediately disqualified</span>.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button id="btn-start-lockdown" type="button" class="py-3 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition flex items-center gap-2">
+            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+            Lock Screen &amp; Start Hunt
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Hunt Dashboard (Visible during Lockdown) -->
+      <div id="active-hunt-panel" class="hidden space-y-5">
+        <!-- Lockdown Warning Banner -->
+        <div class="bg-rose-950/50 border border-rose-500/50 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 lockdown-pulse">
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="eye" class="w-5 h-5 text-rose-400 shrink-0"></i>
+            <p class="text-xs sm:text-sm text-rose-200 font-medium">
+              <strong class="text-rose-400">LOCKDOWN ACTIVE:</strong> Do not exit fullscreen, press Back, or switch apps/tabs.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="wakelock-badge" class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Screen Awake: ON</span>
+            <span id="hunt-timer" class="font-mono text-sm font-bold text-white bg-slate-900 px-3 py-1 rounded-lg border border-slate-700 shrink-0">00:00</span>
+          </div>
+        </div>
+
+        <!-- Stats Row -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+            <p class="text-xs text-slate-400">Active Player</p>
+            <p id="hud-player" class="text-sm font-bold text-white truncate mt-0.5">—</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+            <p class="text-xs text-slate-400">Clues Solved</p>
+            <p id="hud-progress" class="text-sm font-bold text-amber-400 mt-0.5">0 / 5</p>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+            <p class="text-xs text-slate-400">Team Score</p>
+            <p id="hud-score" class="text-sm font-bold text-emerald-400 mt-0.5">0 pts</p>
+          </div>
+        </div>
+
+        <!-- Current Clue & QR Scanner Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Current Clue Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <span id="clue-stage-badge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">Clue 1 of 5</span>
+                <span id="clue-points-badge" class="text-xs font-semibold text-emerald-400">+100 pts</span>
+              </div>
+              <h3 id="clue-title" class="text-lg font-bold text-white">The Silent Courtyard</h3>
+              <p id="clue-riddle" class="text-sm text-slate-300 leading-relaxed bg-slate-950 p-4 rounded-xl border border-slate-800">
+                Loading clue...
+              </p>
+            </div>
+
+            <!-- Clue Checklist -->
+            <div class="space-y-2 pt-2 border-t border-slate-800">
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hunt Checkpoints</p>
+              <div id="clue-checklist" class="space-y-1.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+
+          <!-- QR Scanner Card -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-bold text-white flex items-center gap-2">
+                <i data-lucide="scan-line" class="w-4 h-4 text-amber-400"></i>
+                QR Code Scanner
+              </h3>
+              <button id="btn-toggle-camera" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                Start Camera
+              </button>
+            </div>
+
+            <div id="qr-reader-wrapper" class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[220px] flex flex-col items-center justify-center p-3 text-center">
+              <div id="qr-reader" class="w-full"></div>
+              <div id="qr-placeholder" class="space-y-2 py-6">
+                <i data-lucide="camera" class="w-8 h-8 text-slate-600 mx-auto"></i>
+                <p class="text-xs text-slate-400 max-w-xs">Click <strong>Start Camera</strong> to scan physical QR codes, or use the manual / test QR buttons below.</p>
+              </div>
+            </div>
+
+            <!-- Manual / Demo QR Input -->
+            <form id="form-manual-qr" class="flex gap-2">
+              <input id="input-manual-qr" type="text" placeholder="Enter QR code (e.g., CLUE-01)" class="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white uppercase focus:outline-none focus:border-amber-500" />
+              <button type="submit" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-sm border border-slate-700 transition">
+                Verify
+              </button>
+            </form>
+
+            <div class="pt-2 border-t border-slate-800">
+              <p class="text-xs text-slate-400 mb-2">Quick-Test QR Simulator:</p>
+              <div id="demo-qr-buttons" class="flex flex-wrap gap-1.5">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hunt Completed Banner -->
+      <div id="hunt-complete-card" class="hidden bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-6 text-center space-y-4">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto">
+          <i data-lucide="trophy" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-2xl font-extrabold text-white">Treasure Hunt Complete!</h2>
+        <p id="complete-summary" class="text-sm text-emerald-200 max-w-md mx-auto"></p>
+        <button id="btn-reset-hunt" type="button" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition">
+          Play Again / Reset
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 3: AUDIT LOG -->
+    <section id="view-logs" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-bold text-white">Anti-Cheat &amp; Scan Audit Log</h2>
+            <p class="text-xs text-slate-400">Every QR scan, lockdown start, and focus/tab violation is recorded with timestamps.</p>
+          </div>
+          <button id="btn-clear-logs" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+            Clear Logs
+          </button>
+        </div>
+        <div id="audit-log-list" class="space-y-2 max-h-96 overflow-y-auto pr-1">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: ADMIN & QR GENERATOR -->
+    <section id="view-admin" class="hidden space-y-5">
+      <!-- Admin Login Gate -->
+      <div id="admin-login-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md mx-auto text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+          <i data-lucide="key-round" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-white">Organizer Admin Access</h2>
+          <p class="text-xs text-slate-400 mt-1">Enter your Admin PIN to add clues, customize riddles, and generate printable QR codes. (Default PIN: <code class="text-amber-400 font-mono">1234</code>)</p>
+        </div>
+        <form id="form-admin-login" class="flex gap-2">
+          <input id="input-admin-login-pin" type="password" inputmode="numeric" placeholder="Enter Admin PIN" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+            Enter
+          </button>
+        </form>
+      </div>
+
+      <!-- Admin Dashboard (Unlocked) -->
+      <div id="admin-dashboard" class="hidden space-y-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-white">Add New Clue &amp; QR Code</h2>
+              <p class="text-xs text-slate-400">Create custom checkpoints. Each clue automatically generates a scannable QR code below.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-print-qrs" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                <i data-lucide="printer" class="w-3.5 h-3.5 text-amber-400"></i>
+                Print All QRs
+              </button>
+              <button id="btn-admin-lock" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-rose-300 border border-slate-700 transition">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                Lock Admin
+              </button>
+            </div>
+          </div>
+
+          <form id="form-add-clue" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-4">
+              <label for="input-clue-title" class="block text-xs font-medium text-slate-400 mb-1.5">Clue Name / Location</label>
+              <input id="input-clue-title" type="text" placeholder="e.g., Library North Wing" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="sm:col-span-3">
+              <label for="input-clue-code" class="block text-xs font-medium text-slate-400 mb-1.5">QR Code Text</label>
+              <input id="input-clue-code" type="text" placeholder="e.g., CLUE-06" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white uppercase focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="sm:col-span-2">
+              <label for="input-clue-points" class="block text-xs font-medium text-slate-400 mb-1.5">Points</label>
+              <input id="input-clue-points" type="number" min="10" step="10" value="100" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="sm:col-span-3">
+              <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition flex items-center justify-center gap-1.5">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                Add Clue
+              </button>
+            </div>
+            <div class="sm:col-span-12">
+              <label for="input-clue-riddle" class="block text-xs font-medium text-slate-400 mb-1.5">Clue Riddle / Hint</label>
+              <input id="input-clue-riddle" type="text" placeholder="Write the riddle players see before scanning this QR..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+            </div>
+          </form>
+
+          <!-- Change Admin PIN -->
+          <form id="form-change-pin" class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <label for="input-new-pin" class="text-xs text-slate-400">Change Admin PIN:</label>
+              <input id="input-new-pin" type="password" inputmode="numeric" placeholder="New PIN" class="w-32 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500" />
+              <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition">Save PIN</button>
+            </div>
+            <button id="btn-restore-default-clues" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 border border-slate-700 transition">
+              Restore 5 Default Clues
+            </button>
+          </form>
+        </div>
+
+        <!-- Live Cheat Monitoring & Push Alerts -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                <i data-lucide="bell-ring" class="w-5 h-5 text-rose-400"></i>
+                Live Cheat Monitor &amp; Instant Notifications
+              </h3>
+              <p class="text-xs text-slate-400">Get notified on your phone when a player cheats, and watch all teams live.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-test-alert" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">
+                Test Cheat Alert
+              </button>
+              <button id="btn-refresh-monitor" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <form id="form-monitor-config" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div class="sm:col-span-5">
+              <label for="input-webhook-url" class="block text-xs font-medium text-slate-400 mb-1.5">Alert Webhook URL (Discord / ntfy.sh / Slack)</label>
+              <input id="input-webhook-url" type="url" placeholder="https://ntfy.sh/my-hunt-alerts" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="sm:col-span-5">
+              <label for="input-firebase-url" class="block text-xs font-medium text-slate-400 mb-1.5">Firebase RTDB URL (Optional Live Multi-Phone Sync)</label>
+              <input id="input-firebase-url" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div class="sm:col-span-2">
+              <button type="submit" class="w-full py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+                Save Alerts
+              </button>
+            </div>
+            <div class="sm:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+              <div class="flex items-center gap-2">
+                <label for="select-dq-policy" class="text-xs font-medium text-slate-400">Screen-Lock / Exit Policy:</label>
+                <select id="select-dq-policy" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-amber-500">
+                  <option value="strict">Strict (Instant DQ on 1st exit/lock)</option>
+                  <option value="grace1">1-Warning Grace (1st = Warning, 2nd = DQ)</option>
+                </select>
+              </div>
+              <span class="text-[11px] text-slate-400">Use 1-Warning Grace if players may accidentally lock their screen while running.</span>
+            </div>
+          </form>
+
+          <!-- Live Feed Table -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-3.5 py-2 bg-slate-900/70 border-b border-slate-800 flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-300">Live Team &amp; Violation Feed</span>
+              <span id="monitor-sync-status" class="text-[11px] text-slate-400">Local + Browser Tab Sync Active</span>
+            </div>
+            <div id="live-monitor-list" class="divide-y divide-slate-800/80 max-h-64 overflow-y-auto">
+              <p class="text-xs text-slate-500 text-center py-5">No live events yet. Start a hunt or click Test Cheat Alert.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Generated Clue & QR Cards -->
+        <div id="admin-clues-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Populated dynamically with scannable QR codes -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DISQUALIFICATION OVERLAY -->
+  <div id="dq-overlay" class="hidden fixed inset-0 z-50 bg-rose-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-950 border-2 border-rose-500 rounded-2xl p-6 text-center space-y-5 shadow-2xl">
+      <div class="w-16 h-16 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-400 flex items-center justify-center mx-auto">
+        <i data-lucide="ban" class="w-8 h-8"></i>
+      </div>
+      <div class="space-y-2">
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/40">
+          Team Disqualified
+        </span>
+        <h2 class="text-2xl font-extrabold text-white">Lockdown Violation Detected</h2>
+        <p id="dq-reason" class="text-sm text-rose-200 bg-rose-950/60 border border-rose-800/60 rounded-xl p-3"></p>
+        <p id="dq-meta" class="text-xs text-slate-400"></p>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800 space-y-3">
+        <p class="text-xs text-slate-400">Organizer PIN required to unlock and reset (Demo PIN: <code class="text-amber-400 font-mono">1234</code>)</p>
+        <form id="form-admin-unlock" class="flex gap-2">
+          <input id="input-admin-pin" type="password" inputmode="numeric" placeholder="Enter Admin PIN" class="flex-1 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-amber-500" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition">
+            Unlock
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ORGANIZER / TECHNICAL ARCHITECTURE MODAL -->
+  <div id="modal-admin-info" class="hidden fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-5 h-5 text-amber-400"></i>
+          Anti-Cheat &amp; Kiosk Deployment Guide
+        </h3>
+        <button id="btn-close-modal" type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-sm text-slate-300 leading-relaxed">
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
+          <p class="font-semibold text-amber-400">1. What This Website Enforces (Zero-Tolerance Detection)</p>
+          <p class="text-xs text-slate-300">
+            Browsers cannot physically disable a phone's Home button, but this app uses <strong>Fullscreen Lock</strong>, <code class="text-amber-300">visibilitychange</code>, <code class="text-amber-300">window.blur</code>, and <code class="text-amber-300">popstate</code> history traps. If a player switches to ChatGPT, Google Search, another tab, or minimizes the app, they are instantly disqualified.
+          </p>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
+          <p class="font-semibold text-emerald-400">2. True "Cannot Exit" Hardware Kiosk Mode</p>
+          <p class="text-xs text-slate-300">
+            To make it physically impossible to leave the app on event day, wrap this app in a native shell or enable <strong>Android App Pinning / Lock Task Mode</strong> or <strong>iOS Guided Access / Single App Mode</strong> on players' devices before starting.
+          </p>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1">
+          <p class="font-semibold text-sky-400">3. Multi-Device Sync Across 10 Players</p>
+          <p class="text-xs text-slate-300">
+            This prototype stores state locally in your browser. For 10 separate phones to share one live team roster and instant team-wide disqualification, connect the QR verification and violation events to a real-time backend (such as Firebase Realtime Database, Supabase, or WebSockets).
+          </p>
+        </div>
+        <p class="text-xs text-slate-400">Demo Organizer PIN to unlock a disqualified screen: <code class="text-amber-400 font-mono">1234</code></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'questlock_state_v1';
+      const DEFAULT_WEBHOOK_URL = 'https://ntfy.sh/sherlock-hunt-9284';
+      const DEFAULT_FIREBASE_URL = 'https://sherlock-s-play-ground-default-rtdb.firebaseio.com';
+
+      const DEFAULT_CLUES = [
+        {
+          id: 1,
+          code: 'CLUE-01',
+          title: 'The Silent Courtyard',
+          points: 100,
+          riddle: 'Where echoes rest beneath the central clock tower, scan the plaque by the north archway.'
+        },
+        {
+          id: 2,
+          code: 'CLUE-02',
+          title: 'Hall of Pages',
+          points: 150,
+          riddle: 'Seek the quietest room filled with a thousand voices. Look near the science archive desk.'
+        },
+        {
+          id: 3,
+          code: 'CLUE-03',
+          title: 'Iron & Ember',
+          points: 200,
+          riddle: 'Beside the outdoor amphitheater steps where spotlights meet stone, find the hidden marker.'
+        },
+        {
+          id: 4,
+          code: 'CLUE-04',
+          title: 'The Glass Bridge',
+          points: 250,
+          riddle: 'Cross the skywalk linking East and West wings; the QR awaits on the southern pillar.'
+        },
+        {
+          id: 5,
+          code: 'CLUE-05',
+          title: 'Vault of Champions',
+          points: 300,
+          riddle: 'Return to the main pavilion trophy case to claim the final beacon and finish the hunt.'
+        }
+      ];
+
+      let state = {
+        teamName: 'Apex Seekers',
+        teamCode: 'TEAM-01',
+        adminPin: '1234',
+        webhookUrl: DEFAULT_WEBHOOK_URL,
+        firebaseUrl: DEFAULT_FIREBASE_URL,
+        dqPolicy: 'grace1',
+        strikes: 0,
+        liveEvents: [],
+        clues: DEFAULT_CLUES.map(c => ({ ...c })),
+        players: [],
+        activePlayerId: '',
+        lockdownActive: false,
+        disqualified: false,
+        dqReason: '',
+        dqTimestamp: '',
+        currentClueIndex: 0,
+        solvedClues: [],
+        score: 0,
+        huntCompleted: false,
+        elapsedSeconds: 0,
+        logs: []
+      };
+      let adminUnlocked = false;
+
+      let timerInterval = null;
+      let html5QrCode = null;
+      let cameraRunning = false;
+      let activeTab = 'register';
+      let monitorInterval = null;
+      let wakeLockSentinel = null;
+      let blurGraceTimer = null;
+      let bc = null;
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          bc = new BroadcastChannel('questlock_monitor');
+        }
+      } catch (e) {}
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state = { ...state, ...parsed, lockdownActive: false };
+            if (!state.webhookUrl) state.webhookUrl = DEFAULT_WEBHOOK_URL;
+            if (!state.firebaseUrl) state.firebaseUrl = DEFAULT_FIREBASE_URL;
+          }
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      function addLog(type, message) {
+        const entry = {
+          id: Date.now() + Math.random(),
+          type,
+          message,
+          time: new Date().toLocaleTimeString()
+        };
+        state.logs.unshift(entry);
+        if (state.logs.length > 50) state.logs.pop();
+        saveState();
+        renderLogs();
+      }
+
+      function showToast(message, variant = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          info: 'bg-slate-800 border-slate-700 text-slate-100',
+          success: 'bg-emerald-950 border-emerald-500/50 text-emerald-200',
+          error: 'bg-rose-950 border-rose-500/50 text-rose-200',
+          warn: 'bg-amber-950 border-amber-500/50 text-amber-200'
+        };
+        const el = document.createElement('div');
+        el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-lg transition ${colors[variant] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.remove();
+        }, 3200);
+      }
+
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function switchTab(tab) {
+        if (state.lockdownActive) {
+          showToast('Navigation is locked during an active hunt.', 'warn');
+          return;
+        }
+        activeTab = tab;
+        document.getElementById('view-register').classList.toggle('hidden', tab !== 'register');
+        document.getElementById('view-hunt').classList.toggle('hidden', tab !== 'hunt');
+        document.getElementById('view-logs').classList.toggle('hidden', tab !== 'logs');
+        document.getElementById('view-admin').classList.toggle('hidden', tab !== 'admin');
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const isMatch = btn.dataset.tab === tab;
+          btn.classList.toggle('bg-amber-500', isMatch);
+          btn.classList.toggle('text-slate-950', isMatch);
+          btn.classList.toggle('text-slate-300', !isMatch);
+          btn.classList.toggle('hover:bg-slate-800', !isMatch);
+        });
+      }
+
+      function renderRoster() {
+        document.getElementById('input-team-name').value = state.teamName;
+        document.getElementById('input-team-code').value = state.teamCode;
+
+        const count = state.players.length;
+        document.getElementById('roster-count-pill').textContent = `${count} / 10`;
+        document.getElementById('roster-progress-bar').style.width = `${(count / 10) * 100}%`;
+
+        const select = document.getElementById('select-active-player');
+        select.innerHTML = '<option value="">Select player...</option>';
+        state.players.forEach((p, idx) => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${idx + 1}. ${p.name}`;
+          if (p.id === state.activePlayerId) opt.selected = true;
+          select.appendChild(opt);
+        });
+
+        const grid = document.getElementById('roster-grid');
+        if (count === 0) {
+          grid.innerHTML = `<div class="sm:col-span-2 text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">No players registered yet. Add 10 players or click Auto-Fill above.</div>`;
+        } else {
+          grid.innerHTML = state.players.map((p, idx) => `
+            <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-white truncate">${idx + 1}. ${escapeHtml(p.name)} ${idx === 0 ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 ml-1">CAPTAIN</span>' : ''}</p>
+                <p class="text-xs text-slate-400 truncate">ID: ${escapeHtml(p.identifier)}</p>
+              </div>
+              <button type="button" data-remove-id="${p.id}" class="remove-player-btn p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition" title="Remove player">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `).join('');
+        }
+
+        const readyBtn = document.getElementById('btn-go-to-hunt');
+        readyBtn.disabled = count < 10 || !state.activePlayerId;
+        lucide.createIcons();
+      }
+
+      function renderHunt() {
+        const startCard = document.getElementById('lockdown-start-card');
+        const activePanel = document.getElementById('active-hunt-panel');
+        const completeCard = document.getElementById('hunt-complete-card');
+        const navTabs = document.getElementById('nav-tabs');
+        const badge = document.getElementById('status-badge');
+
+        if (state.disqualified) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span> Disqualified';
+          document.getElementById('dq-overlay').classList.remove('hidden');
+          document.getElementById('dq-reason').textContent = state.dqReason;
+          document.getElementById('dq-meta').textContent = `Team: ${state.teamName} (${state.teamCode}) • Time: ${state.dqTimestamp}`;
+          return;
+        } else {
+          document.getElementById('dq-overlay').classList.add('hidden');
+        }
+
+        if (state.huntCompleted) {
+          startCard.classList.add('hidden');
+          activePanel.classList.add('hidden');
+          completeCard.classList.remove('hidden');
+          navTabs.classList.remove('hidden');
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Hunt Complete';
+          document.getElementById('complete-summary').textContent =
+            `${state.teamName} solved all ${state.clues.length} QR checkpoints in ${formatTime(state.elapsedSeconds)} with ${state.score} points!`;
+          return;
+        }
+
+        completeCard.classList.add('hidden');
+
+        if (!state.lockdownActive) {
+          startCard.classList.remove('hidden');
+          activePanel.classList.add('hidden');
+          navTabs.classList.remove('hidden');
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700';
+          badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span> Setup Mode';
+          return;
+        }
+
+        startCard.classList.add('hidden');
+        activePanel.classList.remove('hidden');
+        navTabs.classList.add('hidden');
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+        badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400 animate-ping"></span> Lockdown Active';
+
+        const activePlayer = state.players.find(p => p.id === state.activePlayerId);
+        document.getElementById('hud-player').textContent = activePlayer ? activePlayer.name : 'Player';
+        document.getElementById('hud-progress').textContent = `${state.solvedClues.length} / ${state.clues.length}`;
+        document.getElementById('hud-score').textContent = `${state.score} pts`;
+        document.getElementById('hunt-timer').textContent = formatTime(state.elapsedSeconds);
+
+        const clue = state.clues[state.currentClueIndex] || state.clues[state.clues.length - 1];
+        document.getElementById('clue-stage-badge').textContent = `Clue ${clue.id} of ${state.clues.length}`;
+        document.getElementById('clue-points-badge').textContent = `+${clue.points} pts`;
+        document.getElementById('clue-title').textContent = clue.title;
+        document.getElementById('clue-riddle').textContent = clue.riddle;
+
+        document.getElementById('clue-checklist').innerHTML = state.clues.map((c, idx) => {
+          const done = state.solvedClues.includes(c.code);
+          const current = idx === state.currentClueIndex;
+          return `
+            <div class="flex items-center justify-between px-3 py-2 rounded-lg text-xs border ${done ? 'bg-emerald-950/30 border-emerald-500/30 text-emerald-300' : current ? 'bg-amber-950/30 border-amber-500/40 text-amber-200' : 'bg-slate-950 border-slate-800 text-slate-500'}">
+              <span class="font-medium">${c.id}. ${c.title}</span>
+              <span class="font-mono">${done ? 'SOLVED' : current ? 'ACTIVE' : 'LOCKED'}</span>
+            </div>
+          `;
+        }).join('');
+
+        document.getElementById('demo-qr-buttons').innerHTML = state.clues.map(c => `
+          <button type="button" data-demo-code="${c.code}" class="demo-qr-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">
+            ${c.code}
+          </button>
+        `).join('');
+      }
+
+      function renderLogs() {
+        const list = document.getElementById('audit-log-list');
+        if (state.logs.length === 0) {
+          list.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">No events recorded yet.</p>`;
+          return;
+        }
+        const badgeStyles = {
+          danger: 'text-rose-400 bg-rose-500/10 border-rose-500/30',
+          success: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+          info: 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+        };
+        list.innerHTML = state.logs.map(log => `
+          <div class="flex items-start justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+            <div class="flex items-center gap-2.5">
+              <span class="px-2 py-0.5 rounded font-semibold uppercase text-[10px] border ${badgeStyles[log.type] || badgeStyles.info}">${log.type}</span>
+              <span class="text-slate-200">${escapeHtml(log.message)}</span>
+            </div>
+            <span class="text-slate-500 font-mono shrink-0">${log.time}</span>
+          </div>
+        `).join('');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function triggerDisqualification(reason) {
+        if (!state.lockdownActive || state.disqualified || state.huntCompleted) return;
+        if (state.dqPolicy === 'grace1' && state.strikes === 0) {
+          state.strikes = 1;
+          addLog('info', `WARNING (Strike 1/2): ${reason}`);
+          broadcastMonitorEvent('CHEAT', `WARNING (Strike 1/2): ${reason}`);
+          saveState();
+          showToast('WARNING (1/2): Screen locked or left app! Next time = Disqualified.', 'error');
+          return;
+        }
+        state.lockdownActive = false;
+        state.disqualified = true;
+        state.dqReason = reason;
+        state.dqTimestamp = new Date().toLocaleTimeString();
+        stopTimer();
+        stopCamera();
+        releaseWakeLock();
+        addLog('danger', `DISQUALIFIED: ${reason}`);
+        broadcastMonitorEvent('CHEAT', reason);
+        saveState();
+        renderHunt();
+      }
+
+      async function requestWakeLock() {
+        const badge = document.getElementById('wakelock-badge');
+        if (!('wakeLock' in navigator)) {
+          if (badge) {
+            badge.textContent = 'Screen Awake: Unsupported';
+            badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          }
+          return;
+        }
+        try {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          if (badge) {
+            badge.textContent = 'Screen Awake: ON';
+            badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+          }
+        } catch (e) {
+          if (badge) {
+            badge.textContent = 'Screen Awake: Blocked';
+          }
+        }
+      }
+
+      async function releaseWakeLock() {
+        if (wakeLockSentinel) {
+          try {
+            await wakeLockSentinel.release();
+          } catch (e) {}
+          wakeLockSentinel = null;
+        }
+      }
+
+      function startTimer() {
+        stopTimer();
+        timerInterval = setInterval(() => {
+          state.elapsedSeconds += 1;
+          const el = document.getElementById('hunt-timer');
+          if (el) el.textContent = formatTime(state.elapsedSeconds);
+          saveState();
+        }, 1000);
+      }
+
+      function stopTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+      }
+
+      function handleQrCode(rawCode) {
+        const code = String(rawCode || '').trim().toUpperCase();
+        if (!code) return;
+        const expected = state.clues[state.currentClueIndex];
+        if (!expected) return;
+
+        if (code === expected.code) {
+          state.solvedClues.push(code);
+          state.score += expected.points;
+          addLog('success', `Scanned ${code} (${expected.title}) +${expected.points} pts`);
+          broadcastMonitorEvent('SCAN', `Solved ${code} (${expected.title}) • ${state.score} pts`);
+          if (state.currentClueIndex + 1 >= state.clues.length) {
+            state.huntCompleted = true;
+            state.lockdownActive = false;
+            stopTimer();
+            stopCamera();
+            releaseWakeLock();
+            if (document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            }
+            showToast('All QR clues solved! Hunt complete!', 'success');
+          } else {
+            state.currentClueIndex += 1;
+            showToast(`Clue ${expected.id} solved! Next clue unlocked.`, 'success');
+          }
+          saveState();
+          renderHunt();
+        } else {
+          addLog('info', `Wrong QR scanned: ${code} (Expected ${expected.code})`);
+          showToast(`Invalid QR (${code}) for this stage. Expected ${expected.code}.`, 'error');
+        }
+      }
+
+      async function startCamera() {
+        if (cameraRunning) {
+          await stopCamera();
+          return;
+        }
+        if (typeof Html5Qrcode === 'undefined') {
+          showToast('QR camera library not loaded. Use manual QR input.', 'warn');
+          return;
+        }
+        try {
+          html5QrCode = new Html5Qrcode('qr-reader');
+          document.getElementById('qr-placeholder').classList.add('hidden');
+          await html5QrCode.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 200, height: 200 } },
+            (decodedText) => {
+              handleQrCode(decodedText);
+            },
+            () => {}
+          );
+          cameraRunning = true;
+          document.getElementById('btn-toggle-camera').textContent = 'Stop Camera';
+        } catch (err) {
+          document.getElementById('qr-placeholder').classList.remove('hidden');
+          showToast('Camera unavailable or permission denied. Use manual QR entry.', 'warn');
+        }
+      }
+
+      async function stopCamera() {
+        if (html5QrCode && cameraRunning) {
+          try {
+            await html5QrCode.stop();
+          } catch (e) {}
+        }
+        cameraRunning = false;
+        const btn = document.getElementById('btn-toggle-camera');
+        if (btn) btn.textContent = 'Start Camera';
+        const ph = document.getElementById('qr-placeholder');
+        if (ph) ph.classList.remove('hidden');
+      }
+
+      // Event Listeners
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('input-team-name').addEventListener('input', (e) => {
+        state.teamName = e.target.value;
+        saveState();
+      });
+
+      document.getElementById('input-team-code').addEventListener('input', (e) => {
+        state.teamCode = e.target.value.toUpperCase();
+        saveState();
+      });
+
+      document.getElementById('form-add-player').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (state.players.length >= 10) {
+          showToast('Team already has 10 players.', 'warn');
+          return;
+        }
+        const nameInput = document.getElementById('input-player-name');
+        const idInput = document.getElementById('input-player-id');
+        const name = nameInput.value.trim();
+        const identifier = idInput.value.trim();
+        if (!name || !identifier) {
+          showToast('Enter both player name and ID/phone.', 'error');
+          return;
+        }
+        const newPlayer = { id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name, identifier };
+        state.players.push(newPlayer);
+        if (!state.activePlayerId) state.activePlayerId = newPlayer.id;
+        nameInput.value = '';
+        idInput.value = '';
+        addLog('info', `Registered player: ${name}`);
+        saveState();
+        renderRoster();
+      });
+
+      document.getElementById('btn-autofill-team').addEventListener('click', () => {
+        const sampleNames = [
+          'Aarav Sharma', 'Diya Nair', 'Rohan Verma', 'Sneha Reddy', 'Karthik Rao',
+          'Meera Iyer', 'Vikram Patel', 'Ananya Das', 'Siddharth Joshi', 'Pooja Menon'
+        ];
+        state.players = sampleNames.map((name, i) => ({
+          id: 'p_sample_' + (i + 1),
+          name,
+          identifier: `98000000${String(i + 1).padStart(2, '0')}`
+        }));
+        state.activePlayerId = state.players[0].id;
+        addLog('info', 'Auto-filled 10 registered team players.');
+        saveState();
+        renderRoster();
+        showToast('10 players registered!', 'success');
+      });
+
+      document.getElementById('roster-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('.remove-player-btn');
+        if (!btn) return;
+        const id = btn.dataset.removeId;
+        state.players = state.players.filter(p => p.id !== id);
+        if (state.activePlayerId === id) {
+          state.activePlayerId = state.players[0] ? state.players[0].id : '';
+        }
+        saveState();
+        renderRoster();
+      });
+
+      document.getElementById('select-active-player').addEventListener('change', (e) => {
+        state.activePlayerId = e.target.value;
+        saveState();
+        renderRoster();
+      });
+
+      document.getElementById('btn-go-to-hunt').addEventListener('click', () => {
+        if (state.players.length < 10) {
+          showToast('Register all 10 players first.', 'error');
+          return;
+        }
+        switchTab('hunt');
+      });
+
+      document.getElementById('btn-start-lockdown').addEventListener('click', async () => {
+        if (state.players.length < 10 || !state.activePlayerId) {
+          showToast('Complete 10-player registration and select your player first.', 'error');
+          switchTab('register');
+          return;
+        }
+        try {
+          if (document.documentElement.requestFullscreen) {
+            await document.documentElement.requestFullscreen();
+          }
+        } catch (err) {
+          // Fullscreen may be blocked in embedded previews; continue with visibility/blur monitoring
+        }
+        try {
+          window.history.pushState({ locked: true }, '');
+        } catch (e) {}
+
+        state.lockdownActive = true;
+        addLog('info', 'Lockdown Mode activated. Anti-cheat monitoring started.');
+        saveState();
+        requestWakeLock();
+        startTimer();
+        renderHunt();
+        showToast('Lockdown Active! Do not switch tabs or exit.', 'warn');
+      });
+
+      document.getElementById('btn-toggle-camera').addEventListener('click', startCamera);
+
+      document.getElementById('form-manual-qr').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('input-manual-qr');
+        handleQrCode(input.value);
+        input.value = '';
+      });
+
+      document.getElementById('demo-qr-buttons').addEventListener('click', (e) => {
+        const btn = e.target.closest('.demo-qr-btn');
+        if (!btn) return;
+        handleQrCode(btn.dataset.demoCode);
+      });
+
+      document.getElementById('form-admin-unlock').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pinInput = document.getElementById('input-admin-pin');
+        if (pinInput.value.trim() === state.adminPin) {
+          state.disqualified = false;
+          state.strikes = 0;
+          state.dqReason = '';
+          state.dqTimestamp = '';
+          pinInput.value = '';
+          addLog('info', 'Organizer unlocked disqualification screen.');
+          saveState();
+          renderHunt();
+          showToast('Device unlocked by Organizer.', 'success');
+        } else {
+          showToast('Incorrect Admin PIN (Demo PIN: 1234).', 'error');
+        }
+      });
+
+      document.getElementById('btn-reset-hunt').addEventListener('click', () => {
+        state.currentClueIndex = 0;
+        state.solvedClues = [];
+        state.score = 0;
+        state.huntCompleted = false;
+        state.elapsedSeconds = 0;
+        state.lockdownActive = false;
+        state.strikes = 0;
+        saveState();
+        renderHunt();
+      });
+
+      document.getElementById('btn-clear-logs').addEventListener('click', () => {
+        state.logs = [];
+        saveState();
+        renderLogs();
+      });
+
+      document.getElementById('btn-organizer-info').addEventListener('click', () => {
+        document.getElementById('modal-admin-info').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-close-modal').addEventListener('click', () => {
+        document.getElementById('modal-admin-info').classList.add('hidden');
+      });
+
+      // Anti-Cheat Listeners
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && state.lockdownActive) {
+          triggerDisqualification('Tab switched, browser minimized, or external AI/search app opened.');
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        if (!state.lockdownActive) return;
+        if (blurGraceTimer) clearTimeout(blurGraceTimer);
+        blurGraceTimer = setTimeout(() => {
+          if (state.lockdownActive && !document.hasFocus()) {
+            triggerDisqualification('Window lost focus (switched to another window or app).');
+          }
+        }, 1500);
+      });
+
+      window.addEventListener('focus', () => {
+        if (blurGraceTimer) {
+          clearTimeout(blurGraceTimer);
+          blurGraceTimer = null;
+        }
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && state.lockdownActive) {
+          triggerDisqualification('Exited fullscreen lockdown mode.');
+        }
+      });
+
+      window.addEventListener('popstate', () => {
+        if (state.lockdownActive) {
+          triggerDisqualification('Attempted to navigate back / leave the hunt.');
+        }
+      });
+
+      function renderAdmin() {
+        const loginCard = document.getElementById('admin-login-card');
+        const dash = document.getElementById('admin-dashboard');
+        loginCard.classList.toggle('hidden', adminUnlocked);
+        dash.classList.toggle('hidden', !adminUnlocked);
+        if (!adminUnlocked) return;
+
+        const grid = document.getElementById('admin-clues-grid');
+        if (state.clues.length === 0) {
+          grid.innerHTML = `<div class="md:col-span-2 text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-2xl">No clues yet. Add your first clue above.</div>`;
+          return;
+        }
+
+        grid.innerHTML = state.clues.map((c, idx) => `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex gap-4 items-start justify-between">
+            <div class="space-y-1.5 min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">#${idx + 1}</span>
+                <span class="font-mono text-xs font-bold text-white bg-slate-950 px-2 py-0.5 rounded border border-slate-800">${escapeHtml(c.code)}</span>
+                <span class="text-xs text-emerald-400 font-semibold">+${c.points} pts</span>
+              </div>
+              <h4 class="text-sm font-bold text-white truncate">${escapeHtml(c.title)}</h4>
+              <p class="text-xs text-slate-400 leading-relaxed">${escapeHtml(c.riddle)}</p>
+              <div class="pt-2 flex items-center gap-2">
+                <button type="button" data-download-qr="${idx}" class="download-qr-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">
+                  Download QR
+                </button>
+                <button type="button" data-delete-clue="${idx}" class="delete-clue-btn px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-950 text-rose-400 border border-slate-700 transition">
+                  Delete
+                </button>
+              </div>
+            </div>
+            <div class="bg-white p-2 rounded-xl shrink-0">
+              <div id="qr-canvas-${idx}" class="w-24 h-24 flex items-center justify-center"></div>
+            </div>
+          </div>
+        `).join('');
+
+        if (typeof QRCode !== 'undefined') {
+          state.clues.forEach((c, idx) => {
+            const target = document.getElementById(`qr-canvas-${idx}`);
+            if (target) {
+              target.innerHTML = '';
+              new QRCode(target, {
+                text: c.code,
+                width: 96,
+                height: 96,
+                colorDark: '#0f172a',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+              });
+            }
+          });
+        }
+        renderLiveMonitor();
+        lucide.createIcons();
+      }
+
+      document.getElementById('form-admin-login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const pinInput = document.getElementById('input-admin-login-pin');
+        if (pinInput.value.trim() === state.adminPin) {
+          adminUnlocked = true;
+          pinInput.value = '';
+          renderAdmin();
+          showToast('Admin panel unlocked.', 'success');
+        } else {
+          showToast('Incorrect Admin PIN.', 'error');
+        }
+      });
+
+      document.getElementById('btn-admin-lock').addEventListener('click', () => {
+        adminUnlocked = false;
+        renderAdmin();
+      });
+
+      document.getElementById('form-add-clue').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('input-clue-title').value.trim();
+        const code = document.getElementById('input-clue-code').value.trim().toUpperCase();
+        const points = parseInt(document.getElementById('input-clue-points').value, 10) || 100;
+        const riddle = document.getElementById('input-clue-riddle').value.trim();
+        if (!title || !code || !riddle) {
+          showToast('Fill in clue name, QR code text, and riddle.', 'error');
+          return;
+        }
+        state.clues.push({
+          id: state.clues.length + 1,
+          code,
+          title,
+          points,
+          riddle
+        });
+        document.getElementById('input-clue-title').value = '';
+        document.getElementById('input-clue-code').value = '';
+        document.getElementById('input-clue-riddle').value = '';
+        addLog('info', `Admin added clue: ${title} (${code})`);
+        syncCluesToFirebase();
+        saveState();
+        renderAdmin();
+        renderHunt();
+        showToast(`Added ${code} and generated QR!`, 'success');
+      });
+
+      document.getElementById('admin-clues-grid').addEventListener('click', (e) => {
+        const delBtn = e.target.closest('.delete-clue-btn');
+        if (delBtn) {
+          const idx = parseInt(delBtn.dataset.deleteClue, 10);
+          state.clues.splice(idx, 1);
+          state.clues.forEach((c, i) => { c.id = i + 1; });
+          if (state.currentClueIndex >= state.clues.length) {
+            state.currentClueIndex = Math.max(0, state.clues.length - 1);
+          }
+          saveState();
+          renderAdmin();
+          renderHunt();
+          syncCluesToFirebase();
+          showToast('Clue removed.', 'info');
+          return;
+        }
+        const dlBtn = e.target.closest('.download-qr-btn');
+        if (dlBtn) {
+          const idx = parseInt(dlBtn.dataset.downloadQr, 10);
+          const container = document.getElementById(`qr-canvas-${idx}`);
+          const canvas = container ? container.querySelector('canvas') : null;
+          const img = container ? container.querySelector('img') : null;
+          const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+          if (dataUrl) {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = `${state.clues[idx].code}.png`;
+            a.click();
+            showToast(`Downloaded ${state.clues[idx].code}.png`, 'success');
+          }
+        }
+      });
+
+      document.getElementById('form-change-pin').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newPin = document.getElementById('input-new-pin').value.trim();
+        if (newPin.length < 4) {
+          showToast('PIN must be at least 4 characters.', 'error');
+          return;
+        }
+        state.adminPin = newPin;
+        document.getElementById('input-new-pin').value = '';
+        saveState();
+        showToast('Admin PIN updated!', 'success');
+      });
+
+      document.getElementById('btn-restore-default-clues').addEventListener('click', () => {
+        state.clues = DEFAULT_CLUES.map(c => ({ ...c }));
+        state.currentClueIndex = 0;
+        state.solvedClues = [];
+        saveState();
+        renderAdmin();
+        renderHunt();
+        syncCluesToFirebase();
+        showToast('Restored 5 default clues.', 'info');
+      });
+
+      document.getElementById('btn-print-qrs').addEventListener('click', () => {
+        window.print();
+      });
+
+      function playAlertBeep() {
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          const ctx = new Ctx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.25);
+        } catch (e) {}
+      }
+
+      async function broadcastMonitorEvent(kind, detail) {
+        const activePlayer = state.players.find(p => p.id === state.activePlayerId);
+        const evt = {
+          id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          kind,
+          teamName: state.teamName || 'Unnamed Team',
+          teamCode: state.teamCode || 'NO-CODE',
+          playerName: activePlayer ? activePlayer.name : 'Unknown Player',
+          detail,
+          time: new Date().toLocaleTimeString(),
+          timestamp: Date.now()
+        };
+
+        state.liveEvents.unshift(evt);
+        if (state.liveEvents.length > 40) state.liveEvents.pop();
+        saveState();
+        renderLiveMonitor();
+
+        if (bc) {
+          try { bc.postMessage(evt); } catch (e) {}
+        }
+
+        if (kind === 'CHEAT' && state.webhookUrl && state.webhookUrl.startsWith('https://')) {
+          const msg = `🚨 CHEAT ALERT [${evt.teamCode} - ${evt.teamName}] Player: ${evt.playerName} | ${evt.detail} (${evt.time})`;
+          try {
+            const isDiscord = state.webhookUrl.includes('discord.com/api/webhooks');
+            const isSlack = state.webhookUrl.includes('hooks.slack.com');
+            await fetch(state.webhookUrl, {
+              method: 'POST',
+              headers: isDiscord || isSlack ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'text/plain' },
+              body: isDiscord ? JSON.stringify({ content: msg }) : isSlack ? JSON.stringify({ text: msg }) : msg
+            });
+          } catch (e) {}
+        }
+
+        if (state.firebaseUrl && state.firebaseUrl.startsWith('https://')) {
+          const base = state.firebaseUrl.replace(/\/+$/, '');
+          try {
+            await fetch(`${base}/questlock_events.json`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(evt)
+            });
+          } catch (e) {}
+        }
+      }
+
+      async function fetchFirebaseEvents() {
+        if (!state.firebaseUrl || !state.firebaseUrl.startsWith('https://')) return;
+        const base = state.firebaseUrl.replace(/\/+$/, '');
+        try {
+          const res = await fetch(`${base}/questlock_events.json`);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (data && typeof data === 'object') {
+            const remote = Object.values(data).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0)).slice(0, 40);
+            state.liveEvents = remote;
+            renderLiveMonitor();
+            document.getElementById('monitor-sync-status').textContent = 'Synced with Firebase RTDB';
+          }
+        } catch (e) {
+          document.getElementById('monitor-sync-status').textContent = 'Firebase sync error (check URL/rules)';
+        }
+      }
+
+      async function syncCluesToFirebase() {
+        if (!state.firebaseUrl || !state.firebaseUrl.startsWith('https://')) return;
+        const base = state.firebaseUrl.replace(/\/+$/, '');
+        try {
+          await fetch(`${base}/questlock_clues.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state.clues)
+          });
+        } catch (e) {}
+      }
+
+      async function fetchCluesFromFirebase() {
+        if (!state.firebaseUrl || !state.firebaseUrl.startsWith('https://')) return;
+        const base = state.firebaseUrl.replace(/\/+$/, '');
+        try {
+          const res = await fetch(`${base}/questlock_clues.json`);
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            state.clues = data;
+            saveState();
+            renderHunt();
+            if (adminUnlocked) renderAdmin();
+          }
+        } catch (e) {}
+      }
+
+      function renderLiveMonitor() {
+        const wInput = document.getElementById('input-webhook-url');
+        const fInput = document.getElementById('input-firebase-url');
+        if (wInput && document.activeElement !== wInput) wInput.value = state.webhookUrl || '';
+        if (fInput && document.activeElement !== fInput) fInput.value = state.firebaseUrl || '';
+        const pSelect = document.getElementById('select-dq-policy');
+        if (pSelect) pSelect.value = state.dqPolicy || 'grace1';
+
+        const list = document.getElementById('live-monitor-list');
+        if (!list) return;
+        if (!state.liveEvents || state.liveEvents.length === 0) {
+          list.innerHTML = `<p class="text-xs text-slate-500 text-center py-5">No live events yet. Start a hunt or click Test Cheat Alert.</p>`;
+          return;
+        }
+        list.innerHTML = state.liveEvents.map(ev => {
+          const isCheat = ev.kind === 'CHEAT';
+          return `
+            <div class="px-3.5 py-2.5 flex items-start justify-between gap-3 text-xs ${isCheat ? 'bg-rose-950/35' : ''}">
+              <div class="space-y-0.5 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${isCheat ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'}">${ev.kind}</span>
+                  <span class="font-bold text-white">${escapeHtml(ev.teamName)} (${escapeHtml(ev.teamCode)})</span>
+                  <span class="text-slate-400">• ${escapeHtml(ev.playerName)}</span>
+                </div>
+                <p class="${isCheat ? 'text-rose-200 font-medium' : 'text-slate-300'}">${escapeHtml(ev.detail)}</p>
+              </div>
+              <span class="font-mono text-[11px] text-slate-500 shrink-0">${escapeHtml(ev.time)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      if (bc) {
+        bc.onmessage = (msg) => {
+          const evt = msg.data;
+          if (!evt) return;
+          if (!state.liveEvents.some(e => e.id === evt.id)) {
+            state.liveEvents.unshift(evt);
+            if (state.liveEvents.length > 40) state.liveEvents.pop();
+            renderLiveMonitor();
+            if (evt.kind === 'CHEAT') {
+              playAlertBeep();
+              showToast(`CHEAT ALERT: ${evt.teamName} (${evt.playerName})`, 'error');
+            }
+          }
+        };
+      }
+
+      document.getElementById('form-monitor-config').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const w = document.getElementById('input-webhook-url').value.trim();
+        const f = document.getElementById('input-firebase-url').value.trim();
+        if (w && !w.startsWith('https://')) {
+          showToast('Webhook URL must start with https://', 'error');
+          return;
+        }
+        if (f && !f.startsWith('https://')) {
+          showToast('Firebase URL must start with https://', 'error');
+          return;
+        }
+        state.webhookUrl = w;
+        state.firebaseUrl = f;
+        state.dqPolicy = document.getElementById('select-dq-policy').value || 'grace1';
+        saveState();
+        if (monitorInterval) clearInterval(monitorInterval);
+        if (state.firebaseUrl) {
+          fetchFirebaseEvents();
+          monitorInterval = setInterval(fetchFirebaseEvents, 4000);
+        }
+        showToast('Monitoring & alert settings saved!', 'success');
+      });
+
+      document.getElementById('btn-test-alert').addEventListener('click', () => {
+        playAlertBeep();
+        broadcastMonitorEvent('CHEAT', 'Test cheat notification triggered by Organizer.');
+        showToast('Test cheat alert dispatched!', 'warn');
+      });
+
+      document.getElementById('btn-refresh-monitor').addEventListener('click', () => {
+        fetchFirebaseEvents();
+        renderLiveMonitor();
+        showToast('Monitor refreshed.', 'info');
+      });
+
+      // Initialize
+      loadState();
+      renderRoster();
+      renderHunt();
+      renderLogs();
+      renderAdmin();
+      if (state.firebaseUrl) {
+        fetchCluesFromFirebase();
+        fetchFirebaseEvents();
+        monitorInterval = setInterval(() => {
+          fetchFirebaseEvents();
+          if (!state.lockdownActive) fetchCluesFromFirebase();
+        }, 4000);
+      }
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
